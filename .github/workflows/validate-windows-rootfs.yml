@@ -1,0 +1,36 @@
+﻿name: validate-windows-rootfs
+on:
+  push:
+    branches: [validate-windows-rootfs]
+  workflow_dispatch:
+jobs:
+  cross:
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: x86_64-pc-windows-gnu
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 clang libclang-dev
+      - run: cargo fmt --all -- --check
+      - run: cargo build --release --target x86_64-pc-windows-gnu
+      - run: cargo clippy --release --target x86_64-pc-windows-gnu --all-targets -- -D warnings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smolvm-exe
+          path: target/x86_64-pc-windows-gnu/release/smolvm.exe
+  native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          cargo test --lib missing_symlinks_are_materialized_from_the_tarball
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --lib extraction_without_sbin_init
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --lib a_nonzero_tar_exit_is_tolerated
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
